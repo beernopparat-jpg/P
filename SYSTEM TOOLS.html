@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบบริหารจัดการอุปกรณ์และทรัพย์สิน</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- SweetAlert2 -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Prompt', sans-serif; background-color: #f3f4f6; }
+        .page-section { display: none; }
+        .page-section.active { display: block; animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .sidebar-menu:hover { background-color: #374151; color: white; }
+        .active-menu { background-color: #2563eb; color: white; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .tab-btn { transition: all 0.2s ease; }
+        .filter-bar { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 0.75rem; padding: 1rem; margin-bottom: 1.5rem; display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-end; box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05); }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden">
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-gray-800 text-gray-300 flex flex-col shadow-lg z-10 transition-all duration-300 md:relative absolute h-full" id="sidebar">
+        <div class="p-5 flex items-center justify-between bg-gray-900">
+            <h1 class="text-xl font-bold text-white tracking-wide"><i class="fas fa-cubes mr-2 text-blue-500"></i> TIGER SOFT HS</h1>
+            <button onclick="toggleSidebar()" class="md:hidden text-white"><i class="fas fa-times"></i></button>
+        </div>
+        <nav class="flex-1 overflow-y-auto py-4">
+            <a href="#" onclick="switchPage('dashboard', this)" class="menu-btn active-menu flex items-center px-6 py-3 transition-colors duration-200">
+                <i class="fas fa-chart-pie w-6"></i> <span>Global Overview</span>
+            </a>
+            <a href="#" onclick="switchPage('vehicle-eq', this)" class="menu-btn flex items-center px-6 py-3 sidebar-menu transition-colors duration-200">
+                <i class="fas fa-truck w-6"></i> <span>เช็คอุปกรณ์รถยนต์</span>
+            </a>
+            <a href="#" onclick="switchPage('ppe', this)" class="menu-btn flex items-center px-6 py-3 sidebar-menu transition-colors duration-200">
+                <i class="fas fa-hard-hat w-6"></i> <span>เบิก-คืน PPE</span>
+            </a>
+            <a href="#" onclick="switchPage('consumables', this)" class="menu-btn flex items-center px-6 py-3 sidebar-menu transition-colors duration-200">
+                <i class="fas fa-boxes w-6"></i> <span>เบิกวัสดุสิ้นเปลือง</span>
+            </a>
+            <a href="#" onclick="switchPage('assets', this)" class="menu-btn flex items-center px-6 py-3 sidebar-menu transition-colors duration-200">
+                <i class="fas fa-file-invoice w-6"></i> <span>ทะเบียนทรัพย์สิน</span>
+            </a>
+            <a href="#" onclick="switchPage('maintenance', this)" class="menu-btn flex items-center px-6 py-3 sidebar-menu transition-colors duration-200">
+                <i class="fas fa-tools w-6"></i> <span>บำรุงรักษาอุปกรณ์</span>
+            </a>
+        </nav>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-full overflow-hidden relative">
+        <header class="bg-white shadow-sm px-6 py-4 flex items-center justify-between">
+            <button onclick="toggleSidebar()" class="md:hidden text-gray-600 focus:outline-none">
+                <i class="fas fa-bars text-xl"></i>
+            </button>
+            <h2 id="page-title" class="text-xl font-semibold text-gray-800">Global Overview</h2>
+            <div class="flex items-center space-x-3">
+                <button onclick="syncDataFromGoogleSheets(false)" class="text-xs bg-green-100 hover:bg-green-200 text-green-800 px-3 py-2 rounded-full transition shadow-sm border border-green-200 font-semibold"><i class="fas fa-sync-alt mr-1"></i> ซิงค์ข้อมูล Sheet</button>
+                <span class="text-sm text-gray-500 hidden md:inline"><i class="fas fa-calendar-alt mr-1"></i> <span id="current-date"></span></span>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-auto p-6">
+            
+            <!-- 1. Dashboard Page -->
+            <section id="dashboard" class="page-section active">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 lg:col-span-2">
+                        <h3 class="font-semibold text-gray-700 mb-4">สรุปอุปกรณ์รถยนต์ </h3>
+                        <canvas id="chartVehicle" height="100"></canvas>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 lg:col-span-2">
+                        <h3 class="font-semibold text-gray-700 mb-4">สถานะบำรุงรักษาประจำรอบ (1-4)</h3>
+                        <canvas id="chartMaintenance" height="100"></canvas>
+                    </div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100"><h3 class="font-semibold text-gray-700 mb-4">สรุป Personal Protective Equipment</h3><canvas id="chartPPE"></canvas></div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 flex justify-center flex-col"><h3 class="font-semibold text-gray-700 mb-4">สรุปเบิกวัสดุสิ้นเปลืองสะสม</h3><canvas id="chartConsumables"></canvas></div>
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-100 lg:col-span-2 flex justify-center">
+                        <div class="w-full max-w-3xl">
+                            <h3 class="font-semibold text-gray-700 mb-4 flex justify-between items-center">
+                                <span>สรุปทะเบียนทรัพย์สินตามสถานะ</span>
+                                <span id="asset-chart-date" class="text-sm text-gray-500 font-normal"></span>
+                            </h3>
+                            <canvas id="chartAssets"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. เช็คอุปกรณ์รถยนต์ -->
+            <section id="vehicle-eq" class="page-section">
+                <div class="flex space-x-6 mb-4 border-b border-gray-300">
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-blue-600 font-bold text-blue-700" id="tab-btn-veh-form" onclick="switchSubTab('veh', 'form')">ฟอร์มบันทึก</button>
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-transparent text-gray-500 hover:text-blue-600 font-medium" id="tab-btn-veh-hist" onclick="switchSubTab('veh', 'hist')">ประวัติการบันทึก</button>
+                </div>
+                <div id="veh-form" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">วันที่บันทึก</label>
+                            <input type="date" id="veh-date" class="w-full border-gray-300 rounded-lg p-2 border focus:ring-blue-500 focus:border-blue-500" required>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">ชื่อผู้ตรวจเช็ค</label>
+                            <select id="veh-checker" class="w-full border-gray-300 rounded-lg p-2 border" required>
+                                <option value="">-- เลือกผู้ตรวจเช็ค --</option>
+                                <option value="วิริยะ เพ็ชรหอม">วิริยะ เพ็ชรหอม</option><option value="คฑาวุธ ไฝเพชร">คฑาวุธ ไฝเพชร</option><option value="นพรัตน์ สุวรรณเจริญยิ่ง">นพรัตน์ สุวรรณเจริญยิ่ง</option><option value="เกียรติคุณ แซ่เต็ม">เกียรติคุณ แซ่เต็ม</option><option value="ณัฐพล วงศ์สามารถ">ณัฐพล วงศ์สามารถ</option><option value="กฤตสรณ์ สวัสดิ์พิพัฒน์">กฤตสรณ์ สวัสดิ์พิพัฒน์</option><option value="สรธัญ สีเหลือง">สรธัญ สีเหลือง</option><option value="ธนายุทธ แก้วมณี">ธนายุทธ แก้วมณี</option><option value="พิพัฒน์ โคกิฬา">พิพัฒน์ โคกิฬา</option><option value="พิชญานนท์ ทุมมาลา">พิชญานนท์ ทุมมาลา</option><option value="กฤษณะ ชาคำมูล">กฤษณะ ชาคำมูล</option><option value="ธนพล สุนทรนันท์">ธนพล สุนทรนันท์</option><option value="นิรัติศัย ชาบำเหน็จ">นิรัติศัย ชาบำเหน็จ</option><option value="ณรงค์เดช บุญพุ่มพวง">ณรงค์เดช บุญพุ่มพวง</option><option value="ชนาธิป แสงวิเชียร">ชนาธิป แสงวิเชียร</option><option value="ตะวัน หงษ์กา">ตะวัน หงษ์กา</option><option value="จิรายุทธ นามแจ่ม">จิรายุทธ นามแจ่ม</option><option value="ราชวิท คำศักดิ์">ราชวิท คำศักดิ์</option><option value="พีรพล สุพจน์">พีรพล สุพจน์</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">ทะเบียนรถยนต์</label>
+                            <select id="veh-plate" class="w-full border-gray-300 rounded-lg p-2 border" required>
+                                <option value="">-- เลือกทะเบียน --</option>
+                                <option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSofft">TigerSofft</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-2 lg:col-span-1">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">ภาพถ่าย</label>
+                            <input type="file" id="veh-image" accept="image/*" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+                        </div>
+                    </div>
+                    <form id="form-vehicle" onsubmit="submitVehicle(event)">
+                        <div id="veh-checklist-container">
+                            <h4 class="font-bold text-lg text-blue-800 mb-3 border-b pb-2">กล่อง SS</h4><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6" id="veh-box-ss"></div>
+                            <h4 class="font-bold text-lg text-blue-800 mb-3 border-b pb-2">กล่อง S</h4><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6" id="veh-box-s"></div>
+                            <h4 class="font-bold text-lg text-blue-800 mb-3 border-b pb-2">กล่อง M</h4><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6" id="veh-box-m"></div>
+                            <h4 class="font-bold text-lg text-blue-800 mb-3 border-b pb-2">กล่อง L</h4><div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6" id="veh-box-l"></div>
+                        </div>
+                        <div class="flex justify-end space-x-3 mt-6">
+                            <button type="button" id="btn-cancel-veh" class="hidden bg-gray-400 hover:bg-gray-500 text-white font-bold py-3 px-6 rounded-lg shadow-md" onclick="cancelEdit('vehicle')">ยกเลิก</button>
+                            <button type="submit" id="btn-submit-veh" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg shadow-md transition duration-300">บันทึกข้อมูล</button>
+                        </div>
+                    </form>
+                </div>
+                <div id="veh-hist" class="hidden bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <div class="filter-bar">
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">วันที่ตรวจ</label><input type="date" id="filter-veh-date" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('veh')"></div>
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">ทะเบียนรถ</label><select id="filter-veh-plate" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('veh')"><option value="">-- ทั้งหมด --</option><option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSoft">TigerSoft</option></select></div>
+                        <button onclick="resetFilters('veh')" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold px-4 py-2 rounded text-sm transition border border-gray-300 shadow-sm"><i class="fas fa-undo mr-1"></i> ล้างตัวกรอง</button>
+                    </div>
+                    <div class="overflow-x-auto"><table class="min-w-full text-sm text-left"><thead class="bg-gray-100"><tr><th class="py-3 px-4">วันที่</th><th class="py-3 px-4">ผู้ตรวจ</th><th class="py-3 px-4">ทะเบียนรถ</th><th class="py-3 px-4 text-center">รูปภาพ</th><th class="py-3 px-4 text-center">จัดการ</th></tr></thead><tbody id="veh-hist-tbody" class="divide-y"></tbody></table></div>
+                </div>
+            </section>
+
+            <!-- 3. เบิก-คืน PPE -->
+            <section id="ppe" class="page-section">
+                <div class="flex space-x-6 mb-4 border-b border-gray-300">
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-indigo-600 font-bold text-indigo-700" id="tab-btn-ppe-form" onclick="switchSubTab('ppe', 'form')">ฟอร์มบันทึก</button>
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-transparent text-gray-500 hover:text-indigo-600 font-medium" id="tab-btn-ppe-hist" onclick="switchSubTab('ppe', 'hist')">ประวัติการบันทึก</button>
+                </div>
+                <div id="ppe-form" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <form id="form-ppe" onsubmit="submitPPE(event)">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                            <div><label class="block text-sm font-medium mb-1">ประเภท</label><select id="ppe-type" class="w-full border p-2 rounded-lg" required><option value="เบิก">เบิกอุปกรณ์</option><option value="คืน">คืนอุปกรณ์</option></select></div>
+                            <div><label class="block text-sm font-medium mb-1">ผู้ทำรายการ</label><select id="ppe-user" class="w-full border p-2 rounded-lg" required><option value="">-- เลือกบุคคล --</option><option value="วิริยะ เพ็ชรหอม">วิริยะ เพ็ชรหอม</option><option value="คฑาวุธ ไฝเพชร">คฑาวุธ ไฝเพชร</option><option value="นพรัตน์ สุวรรณเจริญยิ่ง">นพรัตน์ สุวรรณเจริญยิ่ง</option><option value="เกียรติคุณ แซ่เต็ม">เกียรติคุณ แซ่เต็ม</option><option value="ณัฐพล วงศ์สามารถ">ณัฐพล วงศ์สามารถ</option><option value="กฤตสรณ์ สวัสดิ์พิพัฒน์">กฤตสรณ์ สวัสดิ์พิพัฒน์</option><option value="สรธัญ สีเหลือง">สรธัญ สีเหลือง</option><option value="ธนายุทธ แก้วมณี">ธนายุทธ แก้วมณี</option><option value="พิพัฒน์ โคกิฬา">พิพัฒน์ โคกิฬา</option><option value="พิชญานนท์ ทุมมาลา">พิชญานนท์ ทุมมาลา</option><option value="กฤษณะ ชาคำมูล">กฤษณะ ชาคำมูล</option><option value="ธนพล สุนทรนันท์">ธนพล สุนทรนันท์</option><option value="นิรัติศัย ชาบำเหน็จ">นิรัติศัย ชาบำเหน็จ</option><option value="ณรงค์เดช บุญพุ่มพวง">ณรงค์เดช บุญพุ่มพวง</option><option value="ชนาธิป แสงวิเชียร">ชนาธิป แสงวิเชียร</option><option value="ตะวัน หงษ์กา">ตะวัน หงษ์กา</option><option value="จิรายุทธ นามแจ่ม">จิรายุทธ นามแจ่ม</option><option value="ราชวิท คำศักดิ์">ราชวิท คำศักดิ์</option><option value="พีรพล สุพจน์">พีรพล สุพจน์</option></select></div>
+                            <div><label class="block text-sm font-medium mb-1">ผู้อนุมัติ</label><select id="ppe-approver" class="w-full border p-2 rounded-lg" required><option value="">-- เลือกผู้อนุมัติ --</option><option value="วิริยะ เพ็ชรหอม">วิริยะ เพ็ชรหอม</option><option value="คฑาวุธ ไฝเพชร">คฑาวุธ ไฝเพชร</option><option value="นพรัตน์ สุวรรณเจริญยิ่ง">นพรัตน์ สุวรรณเจริญยิ่ง</option><option value="เกียรติคุณ แซ่เต็ม">เกียรติคุณ แซ่เต็ม</option><option value="ณัฐพล วงศ์สามารถ">ณัฐพล วงศ์สามารถ</option><option value="กฤตสรณ์ สวัสดิ์พิพัฒน์">กฤตสรณ์ สวัสดิ์พิพัฒน์</option><option value="สรธัญ สีเหลือง">สรธัญ สีเหลือง</option><option value="ธนายุทธ แก้วมณี">ธนายุทธ แก้วมณี</option><option value="พิพัฒน์ โคกิฬา">พิพัฒน์ โคกิฬา</option><option value="พิชญานนท์ ทุมมาลา">พิชญานนท์ ทุมมาลา</option><option value="กฤษณะ ชาคำมูล">กฤษณะ ชาคำมูล</option><option value="ธนพล สุนทรนันท์">ธนพล สุนทรนันท์</option><option value="นิรัติศัย ชาบำเหน็จ">นิรัติศัย ชาบำเหน็จ</option><option value="ณรงค์เดช บุญพุ่มพวง">ณรงค์เดช บุญพุ่มพวง</option><option value="ชนาธิป แสงวิเชียร">ชนาธิป แสงวิเชียร</option><option value="ตะวัน หงษ์กา">ตะวัน หงษ์กา</option><option value="จิรายุทธ นามแจ่ม">จิรายุทธ นามแจ่ม</option><option value="ราชวิท คำศักดิ์">ราชวิท คำศักดิ์</option><option value="พีรพล สุพจน์">พีรพล สุพจน์</option></select></div>
+                            <div><label class="block text-sm font-medium mb-1">ทะเบียนรถ</label><select id="ppe-plate" class="w-full border p-2 rounded-lg" required><option value="">-- เลือกทะเบียน --</option><option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSofft">TigerSoft</option></select></div>
+                            <div><label class="block text-sm font-medium mb-1">วันที่</label><input type="date" id="ppe-date" class="w-full border p-2 rounded-lg" required></div>
+                            <div class="md:col-span-2"><label class="block text-sm font-medium mb-1">ภาพถ่าย</label><input type="file" id="ppe-image" accept="image/*" class="w-full p-1 border rounded-lg"></div>
+                        </div>
+                        <div class="mb-4"><label class="block text-sm font-medium mb-1 font-bold">เลือกรายการอุปกรณ์</label><input type="text" id="ppe-search" placeholder="ค้นหาอุปกรณ์..." class="w-full p-2 border rounded-lg mb-2" onkeyup="filterItems('ppe-list', this.value)"><div class="max-h-60 overflow-y-auto border rounded-lg p-3 bg-gray-50" id="ppe-list"></div></div>
+                        <div class="mb-4"><label class="block text-sm font-medium mb-1">หมายเหตุ</label><textarea id="ppe-remark" class="w-full p-2 border rounded-lg"></textarea></div>
+                        <div class="flex justify-end space-x-3">
+                            <button type="button" id="btn-cancel-ppe" class="hidden bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-lg shadow" onclick="cancelEdit('ppe')">ยกเลิก</button>
+                            <button type="submit" id="btn-submit-ppe" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-8 rounded-lg shadow">บันทึกรายการ</button>
+                        </div>
+                    </form>
+                </div>
+                <div id="ppe-hist" class="hidden bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <div class="filter-bar">
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">วันที่บันทึก</label><input type="date" id="filter-ppe-date" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('ppe')"></div>
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">ทะเบียนรถ</label><select id="filter-ppe-plate" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('ppe')"><option value="">-- ทั้งหมด --</option><option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSoftHS">TigerSoftHS</option></select></div>
+                        <button onclick="resetFilters('ppe')" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold px-4 py-2 rounded text-sm transition border border-gray-300 shadow-sm"><i class="fas fa-undo mr-1"></i> ล้างตัวกรอง</button>
+                    </div>
+                    <div class="overflow-x-auto"><table class="min-w-full text-sm text-left"><thead class="bg-gray-100"><tr><th class="py-3 px-4">วันที่</th><th class="py-3 px-4">ประเภท</th><th class="py-3 px-4">ผู้ทำรายการ</th><th class="py-3 px-4">ทะเบียนรถ</th><th class="py-3 px-4 text-center">รูปภาพ</th><th class="py-3 px-4 text-center">จัดการ</th></tr></thead><tbody id="ppe-hist-tbody" class="divide-y"></tbody></table></div>
+                </div>
+            </section>
+
+            <!-- 4. เบิกวัสดุสิ้นเปลือง -->
+            <section id="consumables" class="page-section">
+                <div class="flex space-x-6 mb-4 border-b border-gray-300">
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-teal-600 font-bold text-teal-700" id="tab-btn-con-form" onclick="switchSubTab('con', 'form')">ฟอร์มบันทึก</button>
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-transparent text-gray-500 hover:text-teal-600 font-medium" id="tab-btn-con-hist" onclick="switchSubTab('con', 'hist')">ประวัติการบันทึก</button>
+                </div>
+                <div id="con-form">
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
+                        <form id="form-consumable" onsubmit="submitConsumable(event)">
+                            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+                                <div class="bg-teal-50 p-2 rounded-lg border border-teal-200"><label class="block text-sm font-bold mb-1 text-teal-800">ประเภทรายการ</label><select id="con-type" class="w-full p-2 border rounded-lg focus:ring-teal-500" required onchange="updateConLabels()"><option value="เบิก">เบิกออก (Withdraw)</option><option value="รับเข้า">รับเข้า / เพิ่มสต็อก (Restock)</option></select></div>
+                                <div><label class="block text-sm font-medium mb-1" id="lbl-con-user">ผู้ทำรายการ</label><select id="con-user" class="w-full border p-2 rounded-lg" required><option value="">-- เลือกบุคคล --</option><option value="วิริยะ เพ็ชรหอม">วิริยะ เพ็ชรหอม</option><option value="คฑาวุธ ไฝเพชร">คฑาวุธ ไฝเพชร</option><option value="นพรัตน์ สุวรรณเจริญยิ่ง">นพรัตน์ สุวรรณเจริญยิ่ง</option><option value="เกียรติคุณ แซ่เต็ม">เกียรติคุณ แซ่เต็ม</option><option value="ณัฐพล วงศ์สามารถ">ณัฐพล วงศ์สามารถ</option><option value="กฤตสรณ์ สวัสดิ์พิพัฒน์">กฤตสรณ์ สวัสดิ์พิพัฒน์</option><option value="สรธัญ สีเหลือง">สรธัญ สีเหลือง</option><option value="ธนายุทธ แก้วมณี">ธนายุทธ แก้วมณี</option><option value="พิพัฒน์ โคกิฬา">พิพัฒน์ โคกิฬา</option><option value="พิชญานนท์ ทุมมาลา">พิชญานนท์ ทุมมาลา</option><option value="กฤษณะ ชาคำมูล">กฤษณะ ชาคำมูล</option><option value="ธนพล สุนทรนันท์">ธนพล สุนทรนันท์</option><option value="นิรัติศัย ชาบำเหน็จ">นิรัติศัย ชาบำเหน็จ</option><option value="ณรงค์เดช บุญพุ่มพวง">ณรงค์เดช บุญพุ่มพวง</option><option value="ชนาธิป แสงวิเชียร">ชนาธิป แสงวิเชียร</option><option value="ตะวัน หงษ์กา">ตะวัน หงษ์กา</option><option value="จิรายุทธ นามแจ่ม">จิรายุทธ นามแจ่ม</option><option value="ราชวิท คำศักดิ์">ราชวิท คำศักดิ์</option><option value="พีรพล สุพจน์">พีรพล สุพจน์</option></select></div>
+                                <div><label class="block text-sm font-medium mb-1" id="lbl-con-approver">ผู้อนุมัติ</label><select id="con-approver" class="w-full border p-2 rounded-lg" required><option value="">-- เลือกบุคคล --</option><option value="วิริยะ เพ็ชรหอม">วิริยะ เพ็ชรหอม</option><option value="คฑาวุธ ไฝเพชร">คฑาวุธ ไฝเพชร</option><option value="นพรัตน์ สุวรรณเจริญยิ่ง">นพรัตน์ สุวรรณเจริญยิ่ง</option><option value="เกียรติคุณ แซ่เต็ม">เกียรติคุณ แซ่เต็ม</option><option value="ณัฐพล วงศ์สามารถ">ณัฐพล วงศ์สามารถ</option><option value="กฤตสรณ์ สวัสดิ์พิพัฒน์">กฤตสรณ์ สวัสดิ์พิพัฒน์</option><option value="สรธัญ สีเหลือง">สรธัญ สีเหลือง</option><option value="ธนายุทธ แก้วมณี">ธนายุทธ แก้วมณี</option><option value="พิพัฒน์ โคกิฬา">พิพัฒน์ โคกิฬา</option><option value="พิชญานนท์ ทุมมาลา">พิชญานนท์ ทุมมาลา</option><option value="กฤษณะ ชาคำมูล">กฤษณะ ชาคำมูล</option><option value="ธนพล สุนทรนันท์">ธนพล สุนทรนันท์</option><option value="นิรัติศัย ชาบำเหน็จ">นิรัติศัย ชาบำเหน็จ</option><option value="ณรงค์เดช บุญพุ่มพวง">ณรงค์เดช บุญพุ่มพวง</option><option value="ชนาธิป แสงวิเชียร">ชนาธิป แสงวิเชียร</option><option value="ตะวัน หงษ์กา">ตะวัน หงษ์กา</option><option value="จิรายุทธ นามแจ่ม">จิรายุทธ นามแจ่ม</option><option value="ราชวิท คำศักดิ์">ราชวิท คำศักดิ์</option><option value="พีรพล สุพจน์">พีรพล สุพจน์</option></select></div>
+                                <div><label class="block text-sm font-medium mb-1">ทะเบียนรถ</label><select id="con-plate" class="w-full border p-2 rounded-lg"><option value="">-- ไม่ระบุ --</option><option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSoftHS">TigerSoftHS</option></select></div>
+                                <div><label class="block text-sm font-medium mb-1">วันที่</label><input type="date" id="con-date" class="w-full border p-2 rounded-lg" required></div>
+                                <div class="md:col-span-2"><label class="block text-sm font-medium mb-1">ภาพถ่าย</label><input type="file" id="con-image" accept="image/*" class="w-full p-1 border rounded-lg"></div>
+                            </div>
+                            <div class="border rounded-lg p-4 bg-gray-50 mb-4"><div class="flex justify-between items-center mb-3"><label class="block text-sm font-bold text-gray-700">รายการวัสดุ</label><button type="button" onclick="addNewConsumableRow()" class="text-sm bg-green-500 text-white px-3 py-1 rounded shadow-sm hover:bg-green-600 transition"><i class="fas fa-plus"></i> เพิ่มรายการ</button></div><div id="con-items-container" class="space-y-3"></div></div>
+                            <div><label class="block text-sm font-medium mb-1">หมายเหตุ</label><textarea id="con-remark" class="w-full p-2 border rounded-lg"></textarea></div>
+                            <div class="flex justify-end space-x-3 mt-4">
+                                <button type="button" id="btn-cancel-con" class="hidden bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-lg shadow-md" onclick="cancelEdit('consumables')">ยกเลิก</button>
+                                <button type="submit" id="btn-submit-con" class="bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-8 rounded-lg shadow-md transition">ยืนยันรายการ</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                        <h3 class="text-lg font-bold mb-4 text-gray-800">คลังวัสดุสิ้นเปลือง </h3>
+                        <div class="overflow-x-auto"><table class="min-w-full bg-white text-sm"><thead class="bg-gray-100 text-gray-600"><tr><th class="py-3 px-4 text-left">รายการ</th><th class="py-3 px-4 text-center">สต็อกสะสม</th><th class="py-3 px-4 text-center">เบิกออกสะสม</th><th class="py-3 px-4 text-center">คงเหลือ</th><th class="py-3 px-4 text-center">สถานะ</th></tr></thead><tbody id="stock-table-body" class="divide-y divide-gray-200"></tbody></table></div>
+                    </div>
+                </div>
+                <div id="con-hist" class="hidden bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <div class="filter-bar">
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">วันที่</label><input type="date" id="filter-con-date" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('con')"></div>
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">ทะเบียนรถ</label><select id="filter-con-plate" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('con')"><option value="">-- ทั้งหมด --</option><option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSoftHS">TigerSoftHS</option></select></div>
+                        <button onclick="resetFilters('con')" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold px-4 py-2 rounded text-sm transition border border-gray-300 shadow-sm"><i class="fas fa-undo mr-1"></i> ล้างตัวกรอง</button>
+                    </div>
+                    <div class="overflow-x-auto"><table class="min-w-full text-sm text-left"><thead class="bg-gray-100"><tr><th class="py-3 px-4">วันที่</th><th class="py-3 px-4">ประเภท</th><th class="py-3 px-4">ผู้เบิก/รับเข้า</th><th class="py-3 px-4">ทะเบียนรถ</th><th class="py-3 px-4 text-center">รูปภาพ</th><th class="py-3 px-4 text-center">จัดการ</th></tr></thead><tbody id="con-hist-tbody" class="divide-y"></tbody></table></div>
+                </div>
+            </section>
+
+            <!-- 5. ทะเบียนทรัพย์สิน -->
+            <section id="assets" class="page-section">
+                <div class="flex space-x-6 mb-4 border-b border-gray-300">
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-orange-500 font-bold text-orange-600" id="tab-btn-ast-form" onclick="switchSubTab('ast', 'form')">ฟอร์มบันทึก</button>
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-transparent text-gray-500 hover:text-orange-600 font-medium" id="tab-btn-ast-hist" onclick="switchSubTab('ast', 'hist')">ประวัติการบันทึก</button>
+                </div>
+                <div id="ast-form" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <form id="form-asset" onsubmit="submitAsset(event)">
+                        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 mb-4">
+                            <div><label class="block text-sm font-medium mb-1">รหัสบัญชี <span class="text-red-500">*</span></label><input type="text" id="ast-acc" class="w-full border p-2 rounded-lg focus:ring-orange-500" required></div>
+                            <div><label class="block text-sm font-medium mb-1">รหัส HS <span class="text-red-500">*</span></label><input type="text" id="ast-hs" class="w-full border p-2 rounded-lg focus:ring-orange-500" required></div>
+                            <div><label class="block text-sm font-medium mb-1">ชื่อรายการอุปกรณ์ <span class="text-red-500">*</span></label><input type="text" id="ast-name" class="w-full border p-2 rounded-lg focus:ring-orange-500" required></div>
+                            
+                            <div><label class="block text-sm font-medium mb-1">แผนก</label><select id="ast-dept" class="w-full border p-2 rounded-lg focus:ring-orange-500" required><option value="HS">HS</option><option value="TA">TA</option></select></div>
+                            <div><label class="block text-sm font-medium mb-1">สถานะ</label><select id="ast-status" class="w-full border p-2 rounded-lg focus:ring-orange-500" required><option value="ปกติ">ปกติ</option><option value="ชำรุด">ชำรุด</option><option value="สูญหาย">สูญหาย</option></select></div>
+                            <div>
+                                <label class="block text-sm font-medium mb-1">ผู้ดูแลทรัพย์สิน</label>
+                                <select id="ast-caretaker" class="w-full border p-2 rounded-lg focus:ring-orange-500" required>
+                                    <option value="">-- เลือกผู้ดูแล --</option>
+                                    <option value="วิริยะ เพ็ชรหอม">วิริยะ เพ็ชรหอม</option><option value="คฑาวุธ ไฝเพชร">คฑาวุธ ไฝเพชร</option><option value="นพรัตน์ สุวรรณเจริญยิ่ง">นพรัตน์ สุวรรณเจริญยิ่ง</option><option value="เกียรติคุณ แซ่เต็ม">เกียรติคุณ แซ่เต็ม</option><option value="ณัฐพล วงศ์สามารถ">ณัฐพล วงศ์สามารถ</option><option value="กฤตสรณ์ สวัสดิ์พิพัฒน์">กฤตสรณ์ สวัสดิ์พิพัฒน์</option><option value="สรธัญ สีเหลือง">สรธัญ สีเหลือง</option><option value="ธนายุทธ แก้วมณี">ธนายุทธ แก้วมณี</option><option value="พิพัฒน์ โคกิฬา">พิพัฒน์ โคกิฬา</option><option value="พิชญานนท์ ทุมมาลา">พิชญานนท์ ทุมมาลา</option><option value="กฤษณะ ชาคำมูล">กฤษณะ ชาคำมูล</option><option value="ธนพล สุนทรนันท์">ธนพล สุนทรนันท์</option><option value="นิรัติศัย ชาบำเหน็จ">นิรัติศัย ชาบำเหน็จ</option><option value="ณรงค์เดช บุญพุ่มพวง">ณรงค์เดช บุญพุ่มพวง</option><option value="ชนาธิป แสงวิเชียร">ชนาธิป แสงวิเชียร</option><option value="ตะวัน หงษ์กา">ตะวัน หงษ์กา</option><option value="จิรายุทธ นามแจ่ม">จิรายุทธ นามแจ่ม</option><option value="ราชวิท คำศักดิ์">ราชวิท คำศักดิ์</option><option value="พีรพล สุพจน์">พีรพล สุพจน์</option>
+                                </select>
+                            </div>
+
+                            <div><label class="block text-sm font-medium mb-1">Serial Number</label><input type="text" id="ast-sn" class="w-full border p-2 rounded-lg focus:ring-orange-500"></div>
+                            <div><label class="block text-sm font-medium mb-1">ยี่ห้อ</label><input type="text" id="ast-brand" class="w-full border p-2 rounded-lg focus:ring-orange-500"></div>
+                            <div><label class="block text-sm font-medium mb-1">รุ่น</label><input type="text" id="ast-model" class="w-full border p-2 rounded-lg focus:ring-orange-500"></div>
+
+                            <div><label class="block text-sm font-medium mb-1">วันที่ซื้อ</label><input type="date" id="ast-buydate" class="w-full border p-2 rounded-lg focus:ring-orange-500" required onchange="calcExpiry()"></div>
+                            <div>
+                                <label class="block text-sm font-medium mb-1">อายุการใช้งาน (ปี)</label>
+                                <select id="ast-lifespan" class="w-full border p-2 rounded-lg focus:ring-orange-500" required onchange="calcExpiry()">
+                                    <option value="">-- เลือกอายุ --</option><option value="1">1 ปี</option><option value="2">2 ปี</option><option value="3">3 ปี</option><option value="4">4 ปี</option><option value="5">5 ปี</option>
+                                </select>
+                            </div>
+                            <div><label class="block text-sm font-medium mb-1 text-orange-700">วันหมดอายุ (อัตโนมัติ)</label><input type="text" id="ast-expdate" class="w-full border p-2 rounded-lg bg-orange-50 text-orange-900 font-medium font-mono" readonly></div>
+
+                            <div><label class="block text-sm font-medium mb-1">สถานที่ (ถ้ามี)</label><select id="ast-location" class="w-full border p-2 rounded-lg focus:ring-orange-500"><option value="">-- เลือกสถานที่ --</option><option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSoftHS">TigerSoftHS</option></select></div>
+                            <div class="md:col-span-2"><label class="block text-sm font-medium mb-1">รูปภาพ</label><input type="file" id="ast-image" accept="image/*" class="w-full p-1 border rounded-lg file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100 cursor-pointer"></div>
+                        </div>
+                        <div class="mb-4"><label class="block text-sm font-medium mb-1">หมายเหตุ (เพื่อแยกกราฟ เช่น ID, SD, TB, HH ฯลฯ)</label><textarea id="ast-remark" class="w-full p-2 border rounded-lg focus:ring-orange-500" placeholder="พิมพ์หมายเหตุเพิ่มเติมได้ที่นี่..."></textarea></div>
+                        <div class="flex justify-end space-x-3 mt-4">
+                            <button type="button" id="btn-cancel-ast" class="hidden bg-gray-400 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-lg shadow-md" onclick="cancelEdit('assets')">ยกเลิก</button>
+                            <button type="submit" id="btn-submit-ast" class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-2 px-8 rounded-lg shadow-md transition duration-200">บันทึกทรัพย์สิน</button>
+                        </div>
+                    </form>
+                </div>
+                <div id="ast-hist" class="hidden bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <div class="filter-bar">
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">วันที่ซื้อ</label><input type="date" id="filter-ast-date" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('ast')"></div>
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">กรองตามสถานที่</label><select id="filter-ast-plate" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('ast')"><option value="">-- ทั้งหมด --</option><option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSoftHS">TigerSoftHS</option></select></div>
+                        <div class="flex-1 min-w-[200px]"><label class="block text-xs font-bold text-gray-500 mb-1">ค้นหารหัส/ชื่ออุปกรณ์</label><input type="text" id="filter-ast-search" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" placeholder="พิมพ์เพื่อค้นหา..." onkeyup="renderHistory('ast')"></div>
+                        <button onclick="resetFilters('ast')" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold px-4 py-2 rounded text-sm transition border border-gray-300 shadow-sm"><i class="fas fa-undo mr-1"></i> ล้างตัวกรอง</button>
+                    </div>
+                    <div class="overflow-x-auto"><table class="min-w-full text-sm text-left"><thead class="bg-gray-100"><tr><th class="py-3 px-4">วันที่ซื้อ</th><th class="py-3 px-4">รหัสบัญชี/HS</th><th class="py-3 px-4">ชื่ออุปกรณ์</th><th class="py-3 px-4 text-center">จัดการ</th></tr></thead><tbody id="ast-hist-tbody" class="divide-y"></tbody></table></div>
+                </div>
+            </section>
+
+            <!-- 6. บำรุงรักษาอุปกรณ์ติดตั้ง -->
+            <section id="maintenance" class="page-section">
+                <div class="flex space-x-6 mb-4 border-b border-gray-300">
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-gray-800 font-bold text-gray-900" id="tab-btn-mtn-form" onclick="switchSubTab('mtn', 'form')">ฟอร์มบันทึก</button>
+                    <button class="tab-btn pb-2 px-2 border-b-2 border-transparent text-gray-500 hover:text-gray-800 font-medium" id="tab-btn-mtn-hist" onclick="switchSubTab('mtn', 'hist')">ประวัติการบันทึก</button>
+                </div>
+                 <div id="mtn-form" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <form id="form-mtn" onsubmit="submitMaintenance(event)">
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                            <div><label class="block text-sm font-medium mb-1">วันที่บันทึก</label><input type="date" id="mtn-date" class="w-full border p-2 rounded-lg" required></div>
+                            <div><label class="block text-sm font-medium mb-1">ผู้ตรวจเช็ค</label><select id="mtn-checker" class="w-full border p-2 rounded-lg focus:ring-gray-800" required><option value="">-- เลือกผู้ตรวจเช็ค --</option><option value="วิริยะ เพ็ชรหอม">วิริยะ เพ็ชรหอม</option><option value="คฑาวุธ ไฝเพชร">คฑาวุธ ไฝเพชร</option><option value="นพรัตน์ สุวรรณเจริญยิ่ง">นพรัตน์ สุวรรณเจริญยิ่ง</option><option value="เกียรติคุณ แซ่เต็ม">เกียรติคุณ แซ่เต็ม</option><option value="ณัฐพล วงศ์สามารถ">ณัฐพล วงศ์สามารถ</option><option value="กฤตสรณ์ สวัสดิ์พิพัฒน์">กฤตสรณ์ สวัสดิ์พิพัฒน์</option><option value="สรธัญ สีเหลือง">สรธัญ สีเหลือง</option><option value="ธนายุทธ แก้วมณี">ธนายุทธ แก้วมณี</option><option value="พิพัฒน์ โคกิฬา">พิพัฒน์ โคกิฬา</option><option value="พิชญานนท์ ทุมมาลา">พิชญานนท์ ทุมมาลา</option><option value="กฤษณะ ชาคำมูล">กฤษณะ ชาคำมูล</option><option value="ธนพล สุนทรนันท์">ธนพล สุนทรนันท์</option><option value="นิรัติศัย ชาบำเหน็จ">นิรัติศัย ชาบำเหน็จ</option><option value="ณรงค์เดช บุญพุ่มพวง">ณรงค์เดช บุญพุ่มพวง</option><option value="ชนาธิป แสงวิเชียร">ชนาธิป แสงวิเชียร</option><option value="ตะวัน หงษ์กา">ตะวัน หงษ์กา</option><option value="จิรายุทธ นามแจ่ม">จิรายุทธ นามแจ่ม</option><option value="ราชวิท คำศักดิ์">ราชวิท คำศักดิ์</option><option value="พีรพล สุพจน์">พีรพล สุพจน์</option></select></div>
+                            <div><label class="block text-sm font-medium mb-1">ทะเบียนรถ</label><select id="mtn-plate" class="w-full border p-2 rounded-lg" required><option value="">-- เลือกทะเบียน --</option><option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSoftHS">TigerSoftHS</option></select></div>
+                            <div><label class="block text-sm font-medium mb-1">ครั้งที่ตรวจรอบปี</label><select id="mtn-round" class="w-full border p-2 rounded-lg"><option value="1">ครั้งที่ 1</option><option value="2">ครั้งที่ 2</option><option value="3">ครั้งที่ 3</option><option value="4">ครั้งที่ 4</option></select></div>
+                            <div class="md:col-span-4"><label class="block text-sm font-medium mb-1">ภาพถ่าย</label><input type="file" id="mtn-image" accept="image/*" class="w-full p-1 border rounded-lg"></div>
+                        </div>
+                        <div class="mb-6 border p-4 rounded-lg bg-yellow-50 border-yellow-200"><label class="block text-sm font-bold mb-2 text-yellow-800">เลือกประเภทการบำรุงรักษา</label><select id="mtn-category" class="w-full border p-2 rounded-lg" required onchange="toggleMtnCategory()"><option value="">-- กรุณาเลือกประเภท --</option><option value="inside">1. ตรวจสอบภายในรถยนต์</option><option value="ppe">2. ตรวจสอบชุด PPE และอุปกรณ์เฉพาะ</option></select></div>
+                        <div id="mtn-check-containers" class="grid grid-cols-1 gap-8"><div id="mtn-inside-container" class="hidden bg-green-50 p-4 rounded-lg border border-green-200"><div id="mtn-inside" class="space-y-2 max-h-96 overflow-y-auto pr-2"></div></div><div id="mtn-ppe-container" class="hidden bg-purple-50 p-4 rounded-lg border border-purple-200"><div id="mtn-ppe" class="space-y-2 max-h-96 overflow-y-auto pr-2"></div></div></div>
+                        <div class="mt-8 flex justify-end space-x-3">
+                            <button type="button" id="btn-cancel-mtn" class="hidden bg-gray-400 hover:bg-gray-500 text-white font-bold py-3 px-8 rounded-lg shadow-md" onclick="cancelEdit('maintenance')">ยกเลิก</button>
+                            <button type="submit" id="btn-submit-mtn" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 px-8 rounded-lg shadow-md transition">บันทึกการบำรุงรักษา</button>
+                        </div>
+                    </form>
+                 </div>
+                 <div id="mtn-hist" class="hidden bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+                    <div class="filter-bar">
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">วันที่ตรวจ</label><input type="date" id="filter-mtn-date" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('mtn')"></div>
+                        <div class="flex-1 min-w-[150px]"><label class="block text-xs font-bold text-gray-500 mb-1">ทะเบียนรถ</label><select id="filter-mtn-plate" class="w-full border border-gray-300 rounded p-2 text-sm focus:ring-blue-500 focus:border-blue-500" onchange="renderHistory('mtn')"><option value="">-- ทั้งหมด --</option><option value="2ฒง4722">2ฒง4722</option><option value="2ฒง4720">2ฒง4720</option><option value="2ฒง4718">2ฒง4718</option><option value="2ฒญ3840">2ฒญ3840</option><option value="2ฒญ3836">2ฒญ3836</option><option value="2ฒต6367">2ฒต6367</option><option value="5ขห4690">5ขห4690</option><option value="2ฒต4851">2ฒต4851</option><option value="TigerSoftHS">TigerSoftHS</option></select></div>
+                        <button onclick="resetFilters('mtn')" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold px-4 py-2 rounded text-sm transition border border-gray-300 shadow-sm"><i class="fas fa-undo mr-1"></i> ล้างตัวกรอง</button>
+                    </div>
+                    <div class="overflow-x-auto"><table class="min-w-full text-sm text-left"><thead class="bg-gray-100"><tr><th class="py-3 px-4">วันที่</th><th class="py-3 px-4">ผู้ตรวจ</th><th class="py-3 px-4">ทะเบียนรถ</th><th class="py-3 px-4">รอบการตรวจ</th><th class="py-3 px-4 text-center">จัดการ</th></tr></thead><tbody id="mtn-hist-tbody" class="divide-y"></tbody></table></div>
+                 </div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        // --- 1. GLOBALS & DATA MODELS ---
+        const URLS = {
+            vehicle: "https://script.google.com/macros/s/AKfycbwsupAZ7UJLp0Z-5Ovp4j2hy7iNVABiIfxGQn4QBrKToENQi6KVfUZwvk8SvD4yh2hm/exec",
+            ppe: "https://script.google.com/macros/s/AKfycbx8bL9FP7sij-D9GKVCqRQb2vZgtFK89X7qnklx4Lbx4s7G_qk0d0aqrcwMZbIGUUcy/exec",
+            consumables: "https://script.google.com/macros/s/AKfycbybgziCmnyDhqZCNdftUEeu-ioC9c3mTifrguehj25V5itFSirWjFfH8EnyLyuIeV9O/exec",
+            assets: "https://script.google.com/macros/s/AKfycbxq14ybUyZzT38ACl07NZTmbrBgPJI-6vrog5_a3LQHIE0G28HqJ4gx6cZ4hm6GVv7qsA/exec",
+            maintenance: "https://script.google.com/macros/s/AKfycbzjh1QPtxNDfARJdx_mXyfPSMHu18aRMA2KiC-nzD59oM9Q0LGAnM5QsKeR-4BcvQ5X/exec"
+        };
+        const vehOnlyLabels = ['2ฒง4722', '2ฒง4720', '2ฒง4718', '2ฒญ3840', '2ฒญ3836', '2ฒต6367', '5ขห4690', '2ฒต4851'];
+        const vehicleLabels = [...vehOnlyLabels, 'ชุดPPE'];
+        
+        const vehicleBoxes = {
+            ss: ['ดอกไขควงแฉก', 'ดอกสว่านเจาะเหล็ก 1/8"', 'ดอกสว่านเจาะเหล็ก 1/4"', 'ดอกสว่านเจาะเหล็ก 3/8"', 'ดอกสว่านเจาะเหล็ก 1/2"', 'โฮลซอว์เจาะเหล็ก 16mm', 'โฮลซอว์เจาะเหล็ก 20mm', 'โฮลซอว์เจาะเหล็ก 25mm', 'เจาะปูน เบอร์ 7'],
+            s: ['คีมปากเฉียง', 'คีมปากผสม', 'คีมปากแหลม', 'กรรไกรตัดโลหะ', 'คัตเตอร์', 'เลื่อยตัดเหล็ก', 'เลื่อยตัดฝา', 'กรรไกรตัดราง', 'คีมย้ำหัวแลน', 'ไขควงปากแฉก', 'ไขควงวัดไฟ', 'หกเหลี่ยม', 'ระดับน้ำ', 'ดินสอ', 'ตลับเมตร', 'เครื่องทดสอบแลน', 'แคลมป์มิเตอร์', 'ค้อน', 'เกรียง', 'ผ้า'],
+            m: ['สว่านโรตารี่', 'ตัวสว่าน(2)', 'แบต 2A(2)', 'แบต 4A(2)', 'แท่นชาร์ต', 'เครื่องเจียร์', 'โบลเวอร์'],
+            l: ['ปลั๊กพ่วง', 'ปืนยิงซิลิโคน', 'ใบป้ายเตือน', 'บันไดทรงเอ']
+        };
+        const ppeList = ['หมวกนิรภัย', 'แว่นตานิรภัย', 'เสื้อสะท้อนแสง', 'ถุงมือ', 'เข็มขัดนิรภัย (เต็มตัว)', 'รองเท้านิรภัย', 'เทปกั้นเขต', 'เครื่องเจียรไฟฟ้า', 'เลื่อยจิ๊กซอว์ไฟฟ้า', 'เลื่อยจิ๊กซอว์แบตเตอรี่', 'เครื่องดูดฝุ่น', 'เครื่องลับคม', 'เครื่องทริมเมอร์', 'ชุดบล็อก', 'ประแจ', 'กรวยสะท้อนแสง', 'ลวดนำสายไฟ', 'ป้ายเตือน', 'ผ้าใบ'];
+        const consumableStockInitial = [{ name: 'บล็อคลอย(NANO 2x4)', initial: 234, used: 0 }, { name: 'พุกพลาสติกเบอร์7', initial: 1500, used: 0 }, { name: 'พุกผีเสื้อ', initial: 700, used: 0 }, { name: 'สกรูเกลียวปล่อย 7x2', initial: 1000, used: 0 }, { name: 'สกรูเกลียวปล่อย 7x1/2', initial: 2000, used: 0 }, { name: 'สกรูดำ 6x1', initial: 5000, used: 0 }, { name: 'สกรูดำ 6x3/4', initial: 5000, used: 0 }, { name: 'เทปพันสายไฟ3M', initial: 216, used: 0 }, { name: 'สกรูปลายสว่าน 8x1/2', initial: 7500, used: 0 }, { name: 'สกรูปลายสว่าน 8x1', initial: 5300, used: 0 }, { name: 'สกรูปลายสว่าน 8x3/4', initial: 5000, used: 0 }, { name: '3Mกาว2หน้า', initial: 24, used: 0 }, { name: 'ไส้ไก่', initial: 20, used: 0 }, { name: 'เคเบิ้ลไทน์', initial: 18, used: 0 }];
+        const maintenanceList = { inside: vehicleBoxes.s.concat(vehicleBoxes.m, vehicleBoxes.l), ppe: ppeList };
+
+        function safeGetLocal(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : []; } catch (e) { return []; } }
+        let localDB = { vehicle: safeGetLocal('db_vehicle'), ppe: safeGetLocal('db_ppe'), consumables: safeGetLocal('db_consumables'), assets: safeGetLocal('db_assets'), maintenance: safeGetLocal('db_maintenance') };
+        let consumableStock = JSON.parse(JSON.stringify(consumableStockInitial));
+        const editingId = { vehicle: null, ppe: null, consumables: null, assets: null, maintenance: null };
+        const charts = {};
+
+        // --- 2. DB UTILITIES ---
+        function saveLocal(key, data) {
+            if(!data.id) data.id = Date.now().toString();
+            const existingIndex = (localDB[key] || []).findIndex(i => i.id === data.id);
+            if(existingIndex >= 0) localDB[key][existingIndex] = data;
+            else localDB[key].unshift(data);
+            localStorage.setItem('db_' + key, JSON.stringify(localDB[key]));
+        }
+
+        function deleteLocal(k, id) { 
+            localDB[k] = (localDB[k] || []).filter(i => i.id !== id); 
+            localStorage.setItem('db_' + k, JSON.stringify(localDB[k])); 
+        }
+
+        // --- 3. UI RENDERING & LOGIC ---
+        function initVehicleChecklist() {
+            const render = (items, boxId, prefix) => {
+                const c = document.getElementById(boxId); if(!c) return; c.innerHTML = '';
+                items.forEach((it, i) => { const id = `${prefix}-${i}`; c.innerHTML += `<div class="bg-white p-3 rounded border text-sm"><div class="font-medium mb-2 text-gray-800">${it}</div><div class="flex space-x-2 mb-2"><label class="flex items-center text-green-600"><input type="radio" name="${id}" value="ปกติ" checked class="mr-1"> ปกติ</label><label class="flex items-center text-yellow-600"><input type="radio" name="${id}" value="ชำรุด" class="mr-1"> ชำรุด</label><label class="flex items-center text-red-600"><input type="radio" name="${id}" value="สูญหาย" class="mr-1"> หาย</label></div><input type="text" id="${id}-remark" placeholder="หมายเหตุ..." class="w-full text-xs p-1 border rounded bg-gray-50"></div>`; });
+            };
+            render(vehicleBoxes.ss, 'veh-box-ss', 'vss'); render(vehicleBoxes.s, 'veh-box-s', 'vs'); render(vehicleBoxes.m, 'veh-box-m', 'vm'); render(vehicleBoxes.l, 'veh-box-l', 'vl');
+        }
+
+        function initPPEChecklist() {
+            const c = document.getElementById('ppe-list'); if(!c) return; c.innerHTML = '';
+            ppeList.forEach((it, i) => { c.innerHTML += `<div class="flex items-center justify-between p-2 border-b last:border-0 hover:bg-gray-100"><label class="flex items-center flex-1 cursor-pointer"><input type="checkbox" name="ppe-item" value="${it}" class="mr-3 w-4 h-4"><span class="text-sm">${it}</span></label><input type="number" id="ppe-qty-${i}" min="1" placeholder="จำนวน" class="w-20 p-1 text-sm border rounded" disabled></div>`; });
+            document.querySelectorAll('input[name="ppe-item"]').forEach((cb, idx) => cb.addEventListener('change', (e) => { const q = document.getElementById(`ppe-qty-${idx}`); if(q) { q.disabled = !e.target.checked; q.value = e.target.checked ? 1 : ''; } }));
+        }
+
+        function initConsumableRows() { const c = document.getElementById('con-items-container'); if(c) { c.innerHTML = ''; addNewConsumableRow(); } }
+        function addNewConsumableRow(defaultName='', defaultQty='') {
+            const c = document.getElementById('con-items-container'); if(!c) return;
+            let options = consumableStock.map(i => `<option value="${i.name}" ${defaultName===i.name?'selected':''}>${i.name}</option>`).join('');
+            const html = `<div class="flex space-x-2 items-center con-row mb-2"><select class="flex-1 p-2 border rounded text-sm con-item" required><option value="">-- เลือกวัสดุ --</option>${options}</select><input type="number" class="w-24 p-2 border rounded text-sm con-qty" min="1" placeholder="จำนวน" value="${defaultQty}" required><button type="button" onclick="this.parentElement.remove()" class="text-red-500 hover:text-red-700 px-2"><i class="fas fa-trash"></i></button></div>`;
+            c.insertAdjacentHTML('beforeend', html);
+        }
+
+        function initMaintenanceChecklist() {
+            const render = (items, containerId, prefix) => {
+                const c = document.getElementById(containerId); if(!c) return; c.innerHTML = '';
+                items.forEach((it, idx) => { const id = `mtn-${prefix}-${idx}`; c.innerHTML += `<div class="flex items-center justify-between p-2 border-b bg-gray-50 text-sm"><span>${it}</span><div class="flex space-x-3"><label class="text-green-600"><input type="radio" name="${id}" value="ปกติ" checked> ปกติ</label><label class="text-red-600"><input type="radio" name="${id}" value="ชำรุด"> ชำรุด</label></div></div>`; });
+            };
+            render(maintenanceList.inside, 'mtn-inside', 'in'); render(maintenanceList.ppe, 'mtn-ppe', 'ppe');
+        }
+
+        function calculateStock() {
+            consumableStock = consumableStockInitial.map(item => ({ ...item, totalStock: item.initial, withdrawn: 0 }));
+            (localDB.consumables || []).forEach(record => {
+                if(record && record.items) {
+                    record.items.forEach(ri => {
+                        let sItem = consumableStock.find(i => i.name === ri.name);
+                        if(sItem) {
+                            const qty = parseInt(ri.qty) || 0;
+                            if (record.type === 'รับเข้า') sItem.totalStock += qty; else sItem.withdrawn += qty;
+                        }
+                    });
+                }
+            });
+            renderConsumableStock();
+        }
+
+        function renderConsumableStock() {
+            const tbody = document.getElementById('stock-table-body'); if(!tbody) return; tbody.innerHTML = '';
+            consumableStock.forEach(item => {
+                const remain = item.totalStock - item.withdrawn; const p = (remain / item.totalStock) * 100;
+                let c = p > 50 ? 'bg-blue-100 text-blue-800' : (remain <= 0 ? 'bg-black text-white' : 'bg-red-100 text-red-800');
+                tbody.innerHTML += `<tr class="border-b hover:bg-gray-50"><td class="py-2 px-4">${item.name}</td><td class="py-2 px-4 text-center font-semibold text-green-700">${item.totalStock.toLocaleString()}</td><td class="py-2 px-4 text-center text-red-600">${item.withdrawn.toLocaleString()}</td><td class="py-2 px-4 text-center font-bold">${remain.toLocaleString()}</td><td class="py-2 px-4 text-center"><span class="px-2 py-1 rounded text-xs ${c}">${p.toFixed(0)}%</span></td></tr>`;
+            });
+        }
+
+        function getPlateName(p) { 
+            if (p === 'TigerSofftHS') return 'ชุดPPE';
+            if (p === '2ฒค4851') return '2ฒต4851'; 
+            return p; 
+        }
+
+        function renderHistory(module) {
+            const tbody = document.getElementById(`${module}-hist-tbody`); if(!tbody) return; tbody.innerHTML = '';
+            const dbKey = { 'veh': 'vehicle', 'ppe': 'ppe', 'con': 'consumables', 'ast': 'assets', 'mtn': 'maintenance' }[module];
+            let data = [...(localDB[dbKey] || [])];
+
+            const fDate = document.getElementById(`filter-${module}-date`)?.value;
+            if(fDate) data = data.filter(r => { const dStr = (module === 'ast' ? r.buyDate : r.date); return dStr && dStr.substring(0, 10) === fDate; });
+
+            const fPlate = document.getElementById(`filter-${module}-plate`)?.value;
+            if(fPlate) data = data.filter(r => (getPlateName(r.plate) === fPlate || getPlateName(r.location) === fPlate));
+
+            const fSearch = document.getElementById(`filter-${module}-search`)?.value?.toLowerCase();
+            if(fSearch) data = data.filter(r => (r.name?.toLowerCase().includes(fSearch) || r.accCode?.toLowerCase().includes(fSearch) || r.hsCode?.toLowerCase().includes(fSearch)));
+
+            if(data.length === 0) { tbody.innerHTML = `<tr><td colspan="10" class="py-4 text-center text-gray-500">ไม่พบข้อมูลประวัติ</td></tr>`; return; }
+
+            data.forEach(row => {
+                let tr = document.createElement('tr'); tr.className = "hover:bg-gray-50";
+                let imgCell = '<td class="py-3 px-4 text-center text-gray-400">-</td>';
+                if (row.image) { let src = row.image.startsWith('http') ? row.image : `data:image/jpeg;base64,${row.image}`; imgCell = `<td class="py-3 px-4 text-center"><img src="${src}" class="h-10 w-10 object-cover rounded shadow cursor-pointer mx-auto" onclick="viewImage('${row.image}')"></td>`; }
+                
+                let act = `<td class="py-3 px-4 text-center whitespace-nowrap">`;
+                if(module === 'ast') act += `<button onclick="viewAssetDetails('${row.id}')" class="text-green-500 hover:text-green-700 mr-2" title="รายละเอียด"><i class="fas fa-eye"></i></button>`;
+                act += `<button onclick="editRecord('${dbKey}', '${row.id}')" class="text-blue-500 hover:text-blue-700 mr-2"><i class="fas fa-edit"></i></button><button onclick="deleteRecord('${dbKey}', '${row.id}')" class="text-red-500 hover:text-red-700"><i class="fas fa-trash"></i></button></td>`;
+
+                let displayPlate = getPlateName(row.plate) || getPlateName(row.location) || '-';
+
+                if(module === 'veh') tr.innerHTML = `<td class="py-3 px-4">${new Date(row.date).toLocaleDateString('th-TH')}</td><td class="py-3 px-4">${row.checker}</td><td class="py-3 px-4">${displayPlate}</td>${imgCell}${act}`;
+                else if(module === 'ppe') tr.innerHTML = `<td class="py-3 px-4">${new Date(row.date).toLocaleDateString('th-TH')}</td><td class="py-3 px-4"><span class="px-2 py-1 rounded text-xs ${row.type==='เบิก'?'bg-blue-100 text-blue-800':'bg-green-100 text-green-800'}">${row.type}</span></td><td class="py-3 px-4">${row.user}</td><td class="py-3 px-4">${displayPlate}</td>${imgCell}${act}`;
+                else if(module === 'con') tr.innerHTML = `<td class="py-3 px-4">${new Date(row.date).toLocaleDateString('th-TH')}</td><td class="py-3 px-4"><span class="px-2 py-1 rounded text-xs ${row.type==='รับเข้า'?'bg-green-100 text-green-800':'bg-red-100 text-red-800'}">${row.type || 'เบิก'}</span></td><td class="py-3 px-4">${row.user}</td><td class="py-3 px-4">${displayPlate}</td>${imgCell}${act}`;
+                else if(module === 'ast') tr.innerHTML = `<td class="py-3 px-4">${new Date(row.buyDate).toLocaleDateString('th-TH')}</td><td class="py-3 px-4 font-mono text-gray-700">${row.accCode}<br><span class="text-xs text-gray-400">${row.hsCode}</span></td><td class="py-3 px-4 font-semibold text-gray-800">${row.name}</td>${act}`;
+                else if(module === 'mtn') tr.innerHTML = `<td class="py-3 px-4">${new Date(row.date).toLocaleDateString('th-TH')}</td><td class="py-3 px-4">${row.checker}</td><td class="py-3 px-4">${displayPlate}</td><td class="py-3 px-4">ครั้งที่ ${row.round}</td>${act}`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function resetFilters(m) {
+            const d = document.getElementById(`filter-${m}-date`); if(d) d.value = '';
+            const p = document.getElementById(`filter-${m}-plate`); if(p) p.value = '';
+            const s = document.getElementById(`filter-${m}-search`); if(s) s.value = '';
+            renderHistory(m);
+        }
+
+        // --- 4. DATA SYNC & API ---
+        async function syncDataFromGoogleSheets(isSilent = false) {
+            if (!isSilent) Swal.fire({ title: 'กำลังดึงข้อมูล...', text: 'โปรดรอสักครู่...', allowOutsideClick: false, didOpen: () => { Swal.showLoading() } });
+            try {
+                const fetchSheet = async (u) => { try { const r = await fetch(u+'?t='+Date.now()); return r.ok ? await r.json() : []; } catch(e){return [];} };
+                const [veh, ppe, con, ast, mtn] = await Promise.all([ fetchSheet(URLS.vehicle), fetchSheet(URLS.ppe), fetchSheet(URLS.consumables), fetchSheet(URLS.assets), fetchSheet(URLS.maintenance) ]);
+                const parse = (s) => { try { return JSON.parse(s); } catch(e){return [];} };
+                const start = (data) => (data.length > 0 && typeof data[0][0] === 'string' && data[0][0].toLowerCase().includes('time')) ? 1 : 0;
+                
+                if (veh.length > 0) localDB.vehicle = veh.slice(start(veh)).map((r, i) => ({ id: 'gs_veh_'+i, date: r[0], checker: r[1], plate: r[2], image: r[3], items: parse(r[4]) })).reverse();
+                if (ppe.length > 0) localDB.ppe = ppe.slice(start(ppe)).map((r, i) => ({ id: 'gs_ppe_'+i, date: r[0], type: r[1], user: r[2], approver: r[3], plate: r[4], remark: r[6], image: r[7], items: parse(r[8]) })).reverse();
+                if (con.length > 0) localDB.consumables = con.slice(start(con)).map((r, i) => ({ id: 'gs_con_'+i, date: r[5] || r[0], user: r[1], approver: r[2], plate: r[3], type: r[4] || 'เบิก', remark: r[6], image: r[7], items: parse(r[8]) })).reverse();
+                if (ast.length > 0) localDB.assets = ast.slice(start(ast)).map((r, i) => ({ id: 'gs_ast_'+i, date: r[0], accCode: r[1], hsCode: r[2], name: r[3], dept: r[4], status: r[5], caretaker: r[6], sn: r[7], brand: r[8], model: r[9], buyDate: r[10], lifespan: r[11], expDate: r[12], location: r[13], remark: r[14], image: r[15] })).reverse();
+                if (mtn.length > 0) localDB.maintenance = mtn.slice(start(mtn)).map((r, i) => ({ id: 'gs_mtn_'+i, date: r[0], checker: r[1], plate: r[2], round: r[3], image: r[4], results: parse(r[5]) })).reverse();
+
+                localStorage.setItem('db_vehicle', JSON.stringify(localDB.vehicle));
+                localStorage.setItem('db_ppe', JSON.stringify(localDB.ppe));
+                localStorage.setItem('db_consumables', JSON.stringify(localDB.consumables));
+                localStorage.setItem('db_assets', JSON.stringify(localDB.assets));
+                localStorage.setItem('db_maintenance', JSON.stringify(localDB.maintenance));
+
+                calculateStock(); updateDashboardCharts();
+                if (!isSilent) Swal.fire({ title: 'สำเร็จ!', text: 'ซิงค์ข้อมูลเรียบร้อย', icon: 'success', timer: 1500 });
+            } catch (e) { if (!isSilent) Swal.fire('Error', 'Sync Failed', 'warning'); }
+        }
+
+        async function sendDataToAppsScript(url, data, localKey) {
+            const isEdit = !!editingId[localKey];
+            if(isEdit) { data.id = editingId[localKey]; data.isEdit = true; deleteLocal(localKey, editingId[localKey]); } else data.id = Date.now().toString();
+            saveLocal(localKey, data);
+            try {
+                Swal.fire({ title: 'กำลังบันทึก...', text: 'โปรดรอสักครู่...', allowOutsideClick: false, didOpen: () => { Swal.showLoading() } });
+                await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...data, id: Date.now().toString() }) });
+                Swal.fire('สำเร็จ!', 'บันทึกเรียบร้อย', 'success'); return true;
+            } catch (e) { Swal.fire({ title: 'บันทึกในเครื่องแล้ว', text: 'ส่งไป Sheet ไม่สำเร็จ', icon: 'warning' }); return true; }
+        }
+
+        // --- 5. SUBMIT HANDLERS ---
+        const toBase64 = file => new Promise((res, rej) => { const r = new FileReader(); r.readAsDataURL(file); r.onload = () => res(r.result.split(',')[1]); r.onerror = e => rej(e); });
+
+        async function submitVehicle(e) { e.preventDefault(); const isEdit = !!editingId.vehicle; const payload = { action: 'saveVehicle', date: document.getElementById('veh-date').value, checker: document.getElementById('veh-checker').value, plate: document.getElementById('veh-plate').value, items: [] }; const file = document.getElementById('veh-image'); if (file.files.length > 0) payload.image = await toBase64(file.files[0]); ['vss', 'vs', 'vm', 'vl'].forEach((p, idx) => { const items = [vehicleBoxes.ss, vehicleBoxes.s, vehicleBoxes.m, vehicleBoxes.l][idx]; items.forEach((it, i) => { const id = `${p}-${i}`; const chk = document.querySelector(`input[name="${id}"]:checked`); payload.items.push({ id, name: it, status: chk ? chk.value : 'ปกติ', remark: document.getElementById(`${id}-remark`).value }); }); }); if(await sendDataToAppsScript(URLS.vehicle, payload, 'vehicle')) { if(isEdit) cancelEdit('vehicle'); else { e.target.reset(); initVehicleChecklist(); document.getElementById('veh-date').value = getTodayDateString(); } updateDashboardCharts(); } }
+        async function submitPPE(e) { e.preventDefault(); const isEdit = !!editingId.ppe; const payload = { action: 'savePPE', type: document.getElementById('ppe-type').value, user: document.getElementById('ppe-user').value, approver: document.getElementById('ppe-approver').value, plate: document.getElementById('ppe-plate').value, date: document.getElementById('ppe-date').value, remark: document.getElementById('ppe-remark').value, items: [] }; const file = document.getElementById('ppe-image'); if (file.files.length > 0) payload.image = await toBase64(file.files[0]); document.querySelectorAll('input[name="ppe-item"]:checked').forEach((cb) => { const idx = ppeList.indexOf(cb.value); payload.items.push({ name: cb.value, qty: document.getElementById(`ppe-qty-${idx}`).value }); }); if(payload.items.length === 0) return Swal.fire('แจ้งเตือน', 'กรุณาเลือกอุปกรณ์', 'warning'); if(await sendDataToAppsScript(URLS.ppe, payload, 'ppe')) { if(isEdit) cancelEdit('ppe'); else { e.target.reset(); document.querySelectorAll('input[name="ppe-item"]').forEach(cb => cb.checked = false); document.querySelectorAll('[id^="ppe-qty-"]').forEach(q => {q.value=''; q.disabled=true;}); document.getElementById('ppe-date').value = getTodayDateString(); } updateDashboardCharts(); } }
+        
+        async function submitConsumable(e) { 
+            e.preventDefault(); const isEdit = !!editingId.consumables; const type = document.getElementById('con-type').value; 
+            const payload = { action: 'saveConsumable', type, user: document.getElementById('con-user').value, approver: document.getElementById('con-approver').value, plate: document.getElementById('con-plate').value, date: document.getElementById('con-date').value, remark: document.getElementById('con-remark').value, items: [] }; 
+            const file = document.getElementById('con-image'); if (file.files.length > 0) payload.image = await toBase64(file.files[0]); 
+            let tempStock = JSON.parse(JSON.stringify(consumableStock)); 
+            if(isEdit) { 
+                const oldRec = localDB.consumables.find(r => r.id === editingId.consumables); 
+                if(oldRec) oldRec.items.forEach(oldI => { 
+                    let t = tempStock.find(i=>i.name===oldI.name); 
+                    if(t) { if(oldRec.type === 'รับเข้า') t.totalStock -= parseInt(oldI.qty); else t.withdrawn -= parseInt(oldI.qty); } 
+                }); 
+            } 
+            const rows = document.querySelectorAll('.con-row'); let hasErr = false; 
+            rows.forEach(row => { 
+                const item = row.querySelector('.con-item').value, qty = parseInt(row.querySelector('.con-qty').value); 
+                if(item && qty > 0) { 
+                    if (type === 'เบิก') { 
+                        const stock = tempStock.find(i => i.name === item); 
+                        if(stock && (stock.totalStock - stock.withdrawn) < qty) { Swal.fire('สต็อกไม่พอ', `ไม่สามารถเบิก ${item} จำนวน ${qty} ได้ (คงเหลือ ${stock.totalStock - stock.withdrawn})`, 'error'); hasErr = true; } 
+                    } 
+                    payload.items.push({ name: item, qty: qty }); 
+                } 
+            }); 
+            if(hasErr || payload.items.length === 0) return; 
+            if(await sendDataToAppsScript(URLS.consumables, payload, 'consumables')) { 
+                calculateStock(); if(isEdit) cancelEdit('consumables'); else { e.target.reset(); document.getElementById('con-items-container').innerHTML = ''; addNewConsumableRow(); document.getElementById('con-date').value = getTodayDateString(); } 
+                updateDashboardCharts(); 
+            } 
+        }
+        
+        async function submitAsset(e) { 
+            e.preventDefault(); const isEdit = !!editingId.assets; 
+            const originalDate = isEdit ? localDB.assets.find(r=>r.id===editingId.assets).date : new Date().toISOString(); 
+            const payload = { 
+                action: 'saveAsset', 
+                accCode: document.getElementById('ast-acc').value, 
+                hsCode: document.getElementById('ast-hs').value, 
+                name: document.getElementById('ast-name').value, 
+                dept: document.getElementById('ast-dept').value, 
+                status: document.getElementById('ast-status').value, 
+                caretaker: document.getElementById('ast-caretaker').value,
+                sn: document.getElementById('ast-sn').value,
+                brand: document.getElementById('ast-brand').value,
+                model: document.getElementById('ast-model').value,
+                buyDate: document.getElementById('ast-buydate').value, 
+                lifespan: document.getElementById('ast-lifespan').value,
+                expDate: document.getElementById('ast-expdate').value,
+                location: document.getElementById('ast-location').value, 
+                remark: document.getElementById('ast-remark').value,
+                date: originalDate 
+            }; 
+            const file = document.getElementById('ast-image'); 
+            if (file.files.length > 0) payload.image = await toBase64(file.files[0]); 
+            if(await sendDataToAppsScript(URLS.assets, payload, 'assets')) { 
+                if(isEdit) cancelEdit('assets'); else { e.target.reset(); document.getElementById('ast-buydate').value = getTodayDateString(); document.getElementById('ast-expdate').value = ''; } 
+                updateDashboardCharts(); 
+            } 
+        }
+
+        async function submitMaintenance(e) { e.preventDefault(); const cat = document.getElementById('mtn-category').value; if(!cat) return Swal.fire('แจ้งเตือน', 'เลือกประเภท', 'warning'); const isEdit = !!editingId.maintenance; const payload = { action: 'saveMaintenance', date: document.getElementById('mtn-date').value, checker: document.getElementById('mtn-checker').value, plate: document.getElementById('mtn-plate').value, round: document.getElementById('mtn-round').value, results: [] }; const file = document.getElementById('mtn-image'); if (file.files.length > 0) payload.image = await toBase64(file.files[0]); const extract = (items, prefix) => { items.forEach((it, idx) => { const id = `mtn-${prefix}-${idx}`; const chk = document.querySelector(`input[name="${id}"]:checked`); payload.results.push({ id, item: it, status: chk ? chk.value : 'ปกติ' }); }); }; if (cat === 'inside') extract(maintenanceList.inside, 'in'); else extract(maintenanceList.ppe, 'ppe'); if(await sendDataToAppsScript(URLS.maintenance, payload, 'maintenance')) { if(isEdit) cancelEdit('maintenance'); else { e.target.reset(); document.getElementById('mtn-category').value = ''; toggleMtnCategory(); initMaintenanceChecklist(); document.getElementById('mtn-date').value = getTodayDateString(); } updateDashboardCharts(); } }
+
+        // --- 6. NAVIGATION, VIEW & EDIT ---
+        function viewAssetDetails(id) {
+            const r = localDB.assets.find(i => i.id === id);
+            if(!r) return;
+            Swal.fire({
+                title: '<span class="text-xl font-bold text-gray-800">รายละเอียดทรัพย์สิน</span>',
+                html: `
+                    <div class="text-left text-sm space-y-3 bg-gray-50 p-4 rounded-lg border border-gray-200 mt-2">
+                        <div class="grid grid-cols-2 gap-2">
+                            <p><span class="text-gray-500 font-medium">รหัสบัญชี:</span> <br><span class="font-mono text-blue-700">${r.accCode || '-'}</span></p>
+                            <p><span class="text-gray-500 font-medium">รหัส HS:</span> <br><span class="font-mono text-blue-700">${r.hsCode || '-'}</span></p>
+                        </div>
+                        <p><span class="text-gray-500 font-medium">ชื่ออุปกรณ์:</span> <span class="font-semibold">${r.name || '-'}</span></p>
+                        <hr class="border-gray-200">
+                        <div class="grid grid-cols-2 gap-2">
+                            <p><span class="text-gray-500 font-medium">สถานะ:</span> <span class="px-2 py-0.5 rounded text-xs ${r.status==='ปกติ'?'bg-green-100 text-green-800':(r.status==='ชำรุด'?'bg-orange-100 text-orange-800':'bg-red-100 text-red-800')}">${r.status || '-'}</span></p>
+                            <p><span class="text-gray-500 font-medium">แผนก:</span> ${r.dept || '-'}</p>
+                        </div>
+                        <p><span class="text-gray-500 font-medium">ผู้ดูแล:</span> ${r.caretaker || '-'}</p>
+                        <p><span class="text-gray-500 font-medium">สถานที่:</span> ${getPlateName(r.location) || '-'}</p>
+                        <hr class="border-gray-200">
+                        <div class="grid grid-cols-2 gap-2">
+                            <p><span class="text-gray-500 font-medium">ยี่ห้อ:</span> ${r.brand || '-'}</p>
+                            <p><span class="text-gray-500 font-medium">รุ่น:</span> ${r.model || '-'}</p>
+                        </div>
+                        <p><span class="text-gray-500 font-medium">Serial Number:</span> <span class="font-mono text-gray-700">${r.sn || '-'}</span></p>
+                        <hr class="border-gray-200">
+                        <div class="grid grid-cols-2 gap-2">
+                            <p><span class="text-gray-500 font-medium">วันที่ซื้อ:</span><br>${r.buyDate ? new Date(r.buyDate).toLocaleDateString('th-TH') : '-'}</p>
+                            <p><span class="text-gray-500 font-medium">อายุการใช้งาน:</span><br>${r.lifespan ? r.lifespan + ' ปี' : '-'}</p>
+                        </div>
+                        <p><span class="text-gray-500 font-medium">วันหมดอายุ:</span> <span class="font-semibold text-red-600">${r.expDate || '-'}</span></p>
+                        <div class="bg-yellow-50 p-2 rounded border border-yellow-200 mt-2">
+                            <p class="text-yellow-800"><span class="font-bold">หมายเหตุ:</span> ${r.remark || '-'}</p>
+                        </div>
+                    </div>
+                `,
+                imageUrl: r.image ? (r.image.startsWith('http') ? r.image : `data:image/jpeg;base64,${r.image}`) : null,
+                imageWidth: 250,
+                imageAlt: 'Asset Image',
+                confirmButtonText: 'ปิด',
+                customClass: { confirmButton: 'bg-blue-600 hover:bg-blue-700 text-white rounded px-6 py-2 outline-none' }
+            });
+        }
+
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('-translate-x-full'); }
+        function switchPage(pageId, element) { document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active')); document.getElementById(pageId).classList.add('active'); document.querySelectorAll('.menu-btn').forEach(el => el.classList.remove('active-menu')); element.classList.add('active-menu'); document.getElementById('page-title').textContent = element.textContent.trim(); if(window.innerWidth < 768) toggleSidebar(); if(pageId === 'dashboard') updateDashboardCharts(); }
+        function switchSubTab(module, tab) { document.getElementById(`${module}-form`).classList.toggle('hidden', tab !== 'form'); document.getElementById(`${module}-hist`).classList.toggle('hidden', tab !== 'hist'); const cC = { 'veh': 'blue', 'ppe': 'indigo', 'con': 'teal', 'ast': 'orange', 'mtn': 'gray' }[module]; const bf = document.getElementById(`tab-btn-${module}-form`), bh = document.getElementById(`tab-btn-${module}-hist`); if(tab === 'form') { if(bf) bf.className = `tab-btn pb-2 px-2 border-b-2 border-${cC}-600 font-bold text-${cC}-${module==='mtn'?'900':'700'}`; if(bh) bh.className = `tab-btn pb-2 px-2 border-b-2 border-transparent text-gray-500 hover:text-${cC}-600 font-medium`; } else { if(bh) bh.className = `tab-btn pb-2 px-2 border-b-2 border-${cC}-600 font-bold text-${cC}-${module==='mtn'?'900':'700'}`; if(bf) bf.className = `tab-btn pb-2 px-2 border-b-2 border-transparent text-gray-500 hover:text-${cC}-600 font-medium`; renderHistory(module); } }
+        function deleteRecord(key, id) { Swal.fire({ title: 'ยืนยันการลบ?', text: "ข้อมูลจะหายไปจากตารางและกราฟทันที", icon: 'warning', showCancelButton: true, confirmButtonColor: '#d33', confirmButtonText: 'ใช่, ลบเลย!', cancelButtonText: 'ยกเลิก' }).then((result) => { if (result.isConfirmed) { deleteLocal(key, id); if(key === 'consumables') calculateStock(); renderHistory({ 'vehicle': 'veh', 'ppe': 'ppe', 'consumables': 'con', 'assets': 'ast', 'maintenance': 'mtn' }[key]); updateDashboardCharts(); Swal.fire('สำเร็จ', 'ลบข้อมูลแล้ว', 'success'); } }); }
+        
+        function getTodayDateString() {
+            const today = new Date();
+            const year = today.getFullYear();
+            const month = String(today.getMonth() + 1).padStart(2, '0');
+            const day = String(today.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function editRecord(k, id) { 
+            const r = localDB[k].find(i => i.id === id); if(!r) return; 
+            editingId[k] = id; 
+            const m = { 'vehicle': 'veh', 'ppe': 'ppe', 'consumables': 'con', 'assets': 'ast', 'maintenance': 'mtn' }[k]; 
+            
+            if(k === 'vehicle') {
+                document.getElementById('veh-date').value = r.date ? r.date.substring(0, 10) : '';
+                document.getElementById('veh-checker').value = r.checker; document.getElementById('veh-plate').value = getPlateName(r.plate);
+                r.items.forEach(it => { const rdo = document.querySelector(`input[name="${it.id}"][value="${it.status}"]`); if(rdo) rdo.checked = true; const rmk = document.getElementById(`${it.id}-remark`); if(rmk) rmk.value = it.remark || ''; });
+            } else if (k === 'ppe') {
+                document.getElementById('ppe-type').value = r.type; document.getElementById('ppe-user').value = r.user; document.getElementById('ppe-approver').value = r.approver; document.getElementById('ppe-plate').value = getPlateName(r.plate); document.getElementById('ppe-date').value = r.date ? r.date.substring(0,10) : '';
+                document.querySelectorAll('input[name="ppe-item"]').forEach(cb => { cb.checked = false; document.getElementById(`ppe-qty-${ppeList.indexOf(cb.value)}`).disabled = true; });
+                r.items.forEach(it => { const cb = document.querySelector(`input[name="ppe-item"][value="${it.name}"]`); if(cb) { cb.checked = true; const q = document.getElementById(`ppe-qty-${ppeList.indexOf(it.name)}`); q.disabled = false; q.value = it.qty; } });
+            } else if (k === 'consumables') {
+                document.getElementById('con-type').value = r.type || 'เบิก'; updateConLabels();
+                document.getElementById('con-user').value = r.user; document.getElementById('con-approver').value = r.approver; document.getElementById('con-plate').value = getPlateName(r.plate); document.getElementById('con-date').value = r.date ? r.date.substring(0,10) : '';
+                document.getElementById('con-items-container').innerHTML = ''; r.items.forEach(it => addNewConsumableRow(it.name, it.qty));
+            } else if (k === 'assets') {
+                const map = { 'ast-acc': 'accCode', 'ast-hs': 'hsCode', 'ast-name': 'name', 'ast-dept': 'dept', 'ast-status': 'status', 'ast-caretaker': 'caretaker', 'ast-sn': 'sn', 'ast-brand': 'brand', 'ast-model': 'model', 'ast-buydate': 'buyDate', 'ast-lifespan': 'lifespan', 'ast-expdate': 'expDate', 'ast-location': 'location', 'ast-remark': 'remark' };
+                for (const [fid, prop] of Object.entries(map)) { let v = r[prop] || ''; if(fid === 'ast-buydate' && v) v = v.substring(0, 10); if(fid === 'ast-location' && v) v = getPlateName(v); const el = document.getElementById(fid); if(el) el.value = v; }
+            } else if (k === 'maintenance') {
+                document.getElementById('mtn-date').value = r.date ? r.date.substring(0, 10) : '';
+                document.getElementById('mtn-checker').value = r.checker; document.getElementById('mtn-plate').value = getPlateName(r.plate); document.getElementById('mtn-round').value = r.round;
+                let hasIn = r.results.some(res => res.id && res.id.startsWith('mtn-in')), hasPpe = r.results.some(res => res.id && res.id.startsWith('mtn-ppe'));
+                document.getElementById('mtn-category').value = hasPpe && !hasIn ? 'ppe' : 'inside'; toggleMtnCategory();
+                r.results.forEach(res => { const rdo = document.querySelector(`input[name="${res.id}"][value="${res.status}"]`); if(rdo) rdo.checked = true; });
+            }
+            switchSubTab(m, 'form'); 
+        }
+
+        function cancelEdit(k) { editingId[k] = null; const m = { 'vehicle': 'veh', 'ppe': 'ppe', 'consumables': 'con', 'assets': 'ast', 'maintenance': 'mtn' }[k]; switchSubTab(m, 'hist'); }
+        function viewImage(s) { let src = s.startsWith('http') ? s : `data:image/jpeg;base64,${s}`; Swal.fire({ imageUrl: src, showConfirmButton: false, showCloseButton: true }); }
+        function toggleMtnCategory() { const cat = document.getElementById('mtn-category').value; document.getElementById('mtn-inside-container').classList.toggle('hidden', cat !== 'inside'); document.getElementById('mtn-ppe-container').classList.toggle('hidden', cat !== 'ppe'); }
+        function updateConLabels() { const t = document.getElementById('con-type').value; const u = document.getElementById('lbl-con-user'); if(u) u.innerText = t === 'เบิก' ? 'ผู้เบิก' : 'ผู้รับเข้า / ผู้เติมสต็อก'; }
+        function filterItems(cId, txt) { document.querySelectorAll(`#${cId} > div`).forEach(item => { item.style.display = item.textContent.toLowerCase().includes(txt.toLowerCase()) ? 'flex' : 'none'; }); }
+
+        function calcExpiry() {
+            const buyDateStr = document.getElementById('ast-buydate').value;
+            const years = parseInt(document.getElementById('ast-lifespan').value);
+            if(buyDateStr && years) {
+                const date = new Date(buyDateStr);
+                date.setFullYear(date.getFullYear() + years);
+                document.getElementById('ast-expdate').value = date.toLocaleDateString('th-TH');
+            } else {
+                document.getElementById('ast-expdate').value = '';
+            }
+        }
+
+        // --- 7. CHARTS ---
+        function updateDashboardCharts() {
+            if (charts.vehicle) {
+                const labels = charts.vehicle.data.labels;
+                let norm = new Array(labels.length).fill(0), brok = new Array(labels.length).fill(0), lost = new Array(labels.length).fill(0);
+                let normD = Array.from({length: labels.length}, () => []), brokD = Array.from({length: labels.length}, () => []), lostD = Array.from({length: labels.length}, () => []);
+                labels.forEach((p, idx) => {
+                    const recs = (localDB.vehicle || []).filter(r => getPlateName(r.plate) === p);
+                    if (recs.length > 0) {
+                        recs.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+                        const l = recs[0];
+                        if (l.items) l.items.forEach(it => {
+                            if (it.status === 'ปกติ') { norm[idx]++; normD[idx].push(it.name); }
+                            else if (it.status === 'ชำรุด') { brok[idx]++; brokD[idx].push(it.name); }
+                            else { lost[idx]++; lostD[idx].push(it.name); }
+                        });
+                    }
+                });
+                charts.vehicle.data.datasets[0].data = norm; charts.vehicle.data.datasets[0].details = normD.map(list => list.map(i => `- ${i}`));
+                charts.vehicle.data.datasets[1].data = brok; charts.vehicle.data.datasets[1].details = brokD.map(list => list.map(i => `- ${i}`));
+                charts.vehicle.data.datasets[2].data = lost; charts.vehicle.data.datasets[2].details = lostD.map(list => list.map(i => `- ${i}`));
+                charts.vehicle.update();
+            }
+            if (charts.ppe) {
+                let bD = new Array(vehicleLabels.length).fill(0), rD = new Array(vehicleLabels.length).fill(0);
+                (localDB.ppe || []).forEach(record => { const plate = getPlateName(record.plate); const idx = vehicleLabels.indexOf(plate); if (idx >= 0 && record.items) { let q = 0; record.items.forEach(it => q += parseInt(it.qty) || 0); if (record.type === 'เบิก') bD[idx] += q; else rD[idx] += q; } });
+                charts.ppe.data.datasets[0].data = bD; charts.ppe.data.datasets[1].data = rD; charts.ppe.update();
+            }
+            if (charts.consumables) {
+                const cL = consumableStockInitial.map(i => i.name); charts.consumables.data.labels = cL;
+                let uD = new Array(cL.length).fill(0);
+                (localDB.consumables || []).forEach(rec => { if (rec.items) { rec.items.forEach(it => { const idx = cL.indexOf(it.name); if (idx >= 0) uD[idx] += (rec.type === 'รับเข้า' ? -parseInt(it.qty) : parseInt(it.qty)); }); } });
+                charts.consumables.data.datasets[0].data = uD.map(v => Math.max(0, v)); charts.consumables.update();
+            }
+            if (charts.assets) {
+                const pC = ['ID', 'SD', 'RD', 'BW', 'GD', 'JS', 'TM', 'SN', 'VC'];
+                const hC = ['TB', 'CP', 'CM', 'LD', 'DM', 'DC', 'WT'];
+                const pE = ['HH', 'HP', 'SG', 'PG', 'CV', 'SS', 'HN', 'TC', 'FS', 'FB', 'WT'];
+                
+                let norm = [0, 0, 0], broken = [0, 0, 0], lost = [0, 0, 0];
+                
+                (localDB.assets || []).forEach(rec => {
+                    let catIdx = -1;
+                    if (rec.remark) {
+                        const rmk = rec.remark.toUpperCase();
+                        if (pC.some(c => rmk.includes(c))) catIdx = 0;
+                        else if (hC.some(c => rmk.includes(c))) catIdx = 1;
+                        else if (pE.some(c => rmk.includes(c))) catIdx = 2;
+                    }
+                    
+                    if (catIdx !== -1) {
+                        if (rec.status === 'ปกติ') norm[catIdx]++;
+                        else if (rec.status === 'ชำรุด') broken[catIdx]++;
+                        else if (rec.status === 'สูญหาย') lost[catIdx]++;
+                    }
+                });
+                
+                charts.assets.data.datasets[0].data = norm;
+                charts.assets.data.datasets[1].data = broken;
+                charts.assets.data.datasets[2].data = lost;
+                charts.assets.update();
+            }
+            if (charts.maintenance) {
+                const labels = charts.maintenance.data.labels;
+                let rData = [new Array(labels.length).fill(0), new Array(labels.length).fill(0), new Array(labels.length).fill(0), new Array(labels.length).fill(0)];
+                let rDet = [new Array(labels.length).fill([]), new Array(labels.length).fill([]), new Array(labels.length).fill([]), new Array(labels.length).fill([])];
+                (localDB.maintenance || []).forEach(rec => { 
+                    let plate = getPlateName(rec.plate);
+                    let lI = labels.indexOf(plate); 
+                    const isPPE = rec.results && rec.results.some(r => r.id && r.id.startsWith('mtn-ppe'));
+                    if (isPPE) lI = labels.indexOf('ชุดPPE');
+
+                    if(lI >= 0) { 
+                        const r = parseInt(rec.round); 
+                        if (r >= 1 && r <= 4) { 
+                            rData[r-1][lI] = 1; 
+                            const brokens = (rec.results || []).filter(res => res.status === 'ชำรุด').map(res => `- ${res.item}`);
+                            let info = [`วันที่: ${new Date(rec.date).toLocaleDateString('th-TH')}`, `ผู้ตรวจ: ${rec.checker}`];
+                            if (brokens.length > 0) { info.push(`พบชำรุด:`); info = info.concat(brokens); }
+                            rDet[r-1][lI] = info;
+                        } 
+                    } 
+                });
+                rData.forEach((d, i) => { charts.maintenance.data.datasets[i].data = d; charts.maintenance.data.datasets[i].details = rDet[i]; }); charts.maintenance.update();
+            }
+        }
+
+        function initCharts() {
+            const vehOnlyLabels = ['2ฒง4722', '2ฒง4720', '2ฒง4718', '2ฒญ3840', '2ฒญ3836', '2ฒต6367', '5ขห4690', '2ฒต4851'];
+            const mtnLabels = [...vehOnlyLabels, 'ชุดPPE'];
+            
+            const opt = (l) => ({ responsive: true, plugins: { tooltip: { callbacks: { label: (c) => { let lbl = c.dataset.label || '', val = c.parsed.y, det = c.dataset.details ? c.dataset.details[c.dataIndex] : []; let lines = [`${lbl}: ${val} ${l}`]; if (det && det.length > 0) { lines.push('----------------'); det.forEach(d => lines.push(d)); } return lines; } } } }, scales: { x: { ticks: { autoSkip: false, maxRotation: 45, minRotation: 0 } } } });
+            
+            const optStacked = (l) => ({ 
+                responsive: true, 
+                plugins: { tooltip: { callbacks: { label: (c) => { let lbl = c.dataset.label || '', val = c.parsed.y, det = c.dataset.details ? c.dataset.details[c.dataIndex] : []; let lines = [`${lbl}: ${val} ${l}`]; if (det && det.length > 0) { lines.push('----------------'); det.forEach(d => lines.push(d)); } return lines; } } } }, 
+                scales: { x: { stacked: true, ticks: { autoSkip: false, maxRotation: 45, minRotation: 0 } }, y: { stacked: true, beginAtZero: true } } 
+            });
+
+            charts.vehicle = new Chart(document.getElementById('chartVehicle'), { type: 'bar', data: { labels: vehOnlyLabels, datasets: [{ label: 'ปกติ', backgroundColor: '#10b981', data: [] }, { label: 'ชำรุด', backgroundColor: '#f59e0b', data: [] }, { label: 'สูญหาย', backgroundColor: '#ef4444', data: [] }] }, options: optStacked('รายการ') });
+            charts.ppe = new Chart(document.getElementById('chartPPE'), { type: 'bar', data: { labels: vehicleLabels, datasets: [{ label: 'เบิก', backgroundColor: '#3b82f6', data: [] }, { label: 'คืน', backgroundColor: '#8b5cf6', data: [] }] }, options: opt('ชิ้น') });
+            charts.consumables = new Chart(document.getElementById('chartConsumables'), { type: 'radar', data: { labels: [], datasets: [{ label: 'เบิกสุทธิ', data: [], fill: true, backgroundColor: 'rgba(236, 72, 153, 0.2)', borderColor: 'rgb(236, 72, 153)', pointBackgroundColor: 'rgb(236, 72, 153)' }] }, options: { elements: { line: { borderWidth: 3 } } } });
+            
+            charts.assets = new Chart(document.getElementById('chartAssets'), { 
+                type: 'bar', 
+                data: { 
+                    labels: ['Power Tools', 'Hand Tools', 'Personal Protective Equipment'], 
+                    datasets: [
+                        { label: 'ปกติ', backgroundColor: '#10b981', data: [] }, 
+                        { label: 'ชำรุด', backgroundColor: '#f59e0b', data: [] }, 
+                        { label: 'สูญหาย', backgroundColor: '#ef4444', data: [] }
+                    ] 
+                }, 
+                options: { 
+                    responsive: true, 
+                    scales: { 
+                        x: { stacked: true }, 
+                        y: { stacked: true, beginAtZero: true, ticks: { stepSize: 1 } } 
+                    } 
+                } 
+            });
+
+            charts.maintenance = new Chart(document.getElementById('chartMaintenance'), { type: 'bar', data: { labels: mtnLabels, datasets: [ { label: 'รอบที่ 1', data: [], backgroundColor: '#3b82f6' }, { label: 'รอบที่ 2', data: [], backgroundColor: '#60a5fa' }, { label: 'รอบที่ 3', data: [], backgroundColor: '#93c5fd' }, { label: 'รอบที่ 4', data: [], backgroundColor: '#bfdbfe' } ]}, options: { indexAxis: 'y', responsive: true, plugins: { tooltip: { callbacks: { label: (c) => c.dataset.details && c.dataset.details[c.dataIndex] && c.dataset.details[c.dataIndex].length > 0 ? c.dataset.details[c.dataIndex] : 'ไม่มีข้อมูล' } } }, scales: { x: { stacked: true, max: 4, ticks: { stepSize: 1, callback: v => v > 0 ? v + ' รอบ' : '' } }, y: { stacked: true, ticks: { autoSkip: false } } } } });
+            updateDashboardCharts();
+        }
+
+        // --- 8. INITIALIZE ---
+        document.addEventListener('DOMContentLoaded', () => {
+            const today = new Date();
+            const dateStr = today.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' });
+            document.getElementById('current-date').textContent = dateStr;
+            
+            const assetDateEl = document.getElementById('asset-chart-date');
+            if (assetDateEl) {
+                assetDateEl.textContent = `(เดือน ${today.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })})`;
+            }
+            
+            document.querySelectorAll('option[value="TigerSofftHS"]').forEach(opt => {
+                opt.value = 'ชุดPPE';
+                opt.textContent = 'ชุดPPE';
+            });
+            
+            const todayStr = getTodayDateString();
+            const dateInputs = ['veh-date', 'ppe-date', 'con-date', 'ast-buydate', 'mtn-date'];
+            dateInputs.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = todayStr;
+            });
+
+            initVehicleChecklist(); initPPEChecklist(); initConsumableRows(); 
+            calculateStock(); initMaintenanceChecklist(); initCharts();
+            syncDataFromGoogleSheets(true); 
+        });
+    </script>
+</body>
+</html>
